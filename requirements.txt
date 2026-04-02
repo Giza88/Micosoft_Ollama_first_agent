@@ -1,0 +1,25 @@
+# Microsoft Agent Framework (Python) — minimal runnable stack
+# Install pre-release packages from PyPI:
+#   pip install -r requirements.txt --pre
+#
+agent-framework-core>=1.0.0rc6
+# Ollama local LLM (pre-release builds; install with: pip install -r requirements.txt --pre)
+agent-framework-ollama>=1.0.0b260304
+
+# MCP (stdio, HTTP/SSE, WebSocket transports) — used by Agent Framework MCP tool types
+mcp[ws]>=1.0.0
+
+# Configuration and HTTP (MCP auth / custom clients)
+python-dotenv>=1.0.0
+httpx>=0.27.0
+
+# Optional: Azure AI / Foundry agents (uncomment if you use that provider)
+# agent-framework-azure-ai>=1.0.0rc6
+# azure-identity>=1.15.0
+
+# Optional: full metapackage (pulls all integrations; much larger install)
+# agent-framework>=1.0.0rc6
+
+# Step 6 — Azure Functions durable host (see src/host/ and README)
+#   pip install agent-framework-azurefunctions agent-framework-ollama --pre
+agent-framework-azurefunctions

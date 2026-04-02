@@ -1,0 +1,43 @@
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Secrets and local env
+.env
+.env.local
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+*.egg
+
+# Testing / coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+
+# Tooling / IDE (uncomment if you do not want these in the repo)
+# .idea/
+# .vscode/
+
+# Local Azure Functions settings (may contain storage keys); keep sample committed
+**/local.settings.json
+
+# App workspace data created at runtime
+agent_data/
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
