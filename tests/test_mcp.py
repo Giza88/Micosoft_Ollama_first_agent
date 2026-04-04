@@ -38,8 +38,11 @@ from agent.mcp_client import (
 
 def test_build_mcp_http_headers_prefers_full_authorization() -> None:
     s = Settings(
+        llm_provider="ollama",
         ollama_model="x",
         ollama_host="http://localhost:11434",
+        openai_api_key=None,
+        openai_model_id="gpt-4o-mini",
         log_level="INFO",
         mcp_server_url="https://example.com",
         mcp_server_label="m",
@@ -50,6 +53,12 @@ def test_build_mcp_http_headers_prefers_full_authorization() -> None:
         firestore_project_id="proj-1",
         agent_startup_prompt=None,
         agent_files_root=Path("."),
+        email_provider="none",
+        gmail_client_secrets_path=Path("."),
+        gmail_token_path=Path("."),
+        outlook_client_id=None,
+        outlook_token_cache_path=Path("."),
+        email_summarization_count=10,
     )
     h = build_mcp_http_headers(s)
     assert h is not None
@@ -59,8 +68,11 @@ def test_build_mcp_http_headers_prefers_full_authorization() -> None:
 
 def test_build_mcp_http_headers_bearer_from_api_key() -> None:
     s = Settings(
+        llm_provider="ollama",
         ollama_model="x",
         ollama_host="http://localhost:11434",
+        openai_api_key=None,
+        openai_model_id="gpt-4o-mini",
         log_level="INFO",
         mcp_server_url="https://example.com",
         mcp_server_label="m",
@@ -71,6 +83,12 @@ def test_build_mcp_http_headers_bearer_from_api_key() -> None:
         firestore_project_id=None,
         agent_startup_prompt=None,
         agent_files_root=Path("."),
+        email_provider="none",
+        gmail_client_secrets_path=Path("."),
+        gmail_token_path=Path("."),
+        outlook_client_id=None,
+        outlook_token_cache_path=Path("."),
+        email_summarization_count=10,
     )
     h = build_mcp_http_headers(s)
     assert h is not None

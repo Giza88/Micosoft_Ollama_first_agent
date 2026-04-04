@@ -21,6 +21,15 @@ azure = [
     "agent-framework-azure-ai>=1.0.0rc6",
     "azure-identity>=1.15.0",
 ]
+cloud = [
+    "agent-framework-openai>=1.0.0rc6",
+]
+email = [
+    "google-api-python-client>=2.0.0",
+    "google-auth-httplib2>=0.2.0",
+    "google-auth-oauthlib>=1.2.0",
+    "msal>=1.28.0",
+]
 dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.24.0",

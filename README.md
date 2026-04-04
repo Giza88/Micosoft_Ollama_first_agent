@@ -1,10 +1,10 @@
 # Microsoft Agent Framework — Python starter
 
-Clean layout for an app built with the [Microsoft Agent Framework](https://learn.microsoft.com/en-us/agent-framework/) (Python, preview on PyPI). It uses `OllamaChatClient` against a local [Ollama](https://ollama.com/) server (no cloud API key), function tools, optional streamable HTTP MCP, and chat middleware.
+Clean layout for an app built with the [Microsoft Agent Framework](https://learn.microsoft.com/en-us/agent-framework/) (Python, preview on PyPI). Default LLM is local [Ollama](https://ollama.com/) (no API key); you can switch to OpenAI with `LLM_PROVIDER=openai`. The agent includes **email tools** (Gmail / Outlook), an **email summarization** workflow, optional streamable HTTP MCP, and chat middleware.
 
 ## Layout
 
-- `src/agent/` — application package (`main`, `config`, `tools/`, `handlers/`)
+- `src/agent/` — application package (`main`, `config`, `tools/` including `tools/email/`, `handlers/`, `workflows/`)
 - `tests/` — pytest tests
 - `pyproject.toml` — project metadata and dependencies
 - `requirements.txt` — same stack for plain `pip install -r`
@@ -15,14 +15,14 @@ Clean layout for an app built with the [Microsoft Agent Framework](https://learn
 - Python 3.10+
 - [Ollama](https://ollama.com/) installed and running locally (default `http://localhost:11434`). No API key is required.
 
-Pull and run a chat model (example: `llama3`, matching the default `OLLAMA_MODEL` in `.env.example`):
+Pull a **tool-capable** chat model (the agent registers function tools; plain `llama3` will error). Default in `.env.example` is `llama3.1`:
 
 ```bash
-ollama pull llama3
-ollama run llama3
+ollama pull llama3.1
+ollama run llama3.1
 ```
 
-(`ollama run` is optional; it opens a REPL to verify the model. The starter talks to Ollama via HTTP while `ollama serve` is running.)
+(`ollama run` is optional; it opens a REPL to verify the model. The starter talks to Ollama via HTTP while Ollama is running.)
 
 ## Setup
 
@@ -32,7 +32,9 @@ python -m venv .venv
 .\.venv\Scripts\activate          # Windows
 # source .venv/bin/activate       # macOS / Linux
 
-pip install -e ".[dev]" --pre
+pip install -e ".[dev,email]" --pre
+# Optional: OpenAI for LLM_PROVIDER=openai
+# pip install -e ".[dev,email,cloud]" --pre
 copy .env.example .env            # then edit .env
 ```
 
@@ -47,6 +49,41 @@ python -m agent                  # same entry point
 ```
 
 With Ollama serving your model (see `OLLAMA_MODEL` / `OLLAMA_HOST` in `.env.example`), the app starts an interactive loop. Use `AGENT_STARTUP_PROMPT` in `.env` for a single non-interactive turn (smoke test).
+
+### LLM backend (`LLM_PROVIDER`)
+
+| Value | Meaning |
+|--------|--------|
+| `ollama` (default) | Local Ollama — `OLLAMA_MODEL`, `OLLAMA_HOST` |
+| `openai` | OpenAI — set `OPENAI_API_KEY` and optional `OPENAI_MODEL_ID` (install the `cloud` extra: `pip install -e ".[cloud]" --pre`) |
+
+Change only `LLM_PROVIDER` (and the matching credentials) to swap backends.
+
+### Email: Gmail authentication
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project and enable the **Gmail API**.
+2. **APIs & Services → Credentials → Create credentials → OAuth client ID → Desktop app**. Download the JSON.
+3. Save it as `agent_data/credentials/gmail_client_secrets.json` (or set `GMAIL_CLIENT_SECRETS_PATH`).
+4. Set `EMAIL_PROVIDER=gmail` (or `both`) in `.env`.
+5. The first time you call a Gmail tool or run `--emails`, a browser opens for consent; tokens are stored at `GMAIL_TOKEN_PATH` (default under `agent_data/credentials/`).
+
+### Email: Outlook (Microsoft Graph) authentication
+
+1. In [Azure Portal](https://portal.azure.com/) → **App registrations** → **New registration**. Name it, set **Accounts in any org directory and personal Microsoft accounts**, platform **Mobile and desktop applications**, redirect URI `https://login.microsoftonline.com/common/oauth2/nativeclient` (or leave public client default per MSAL docs).
+2. **API permissions → Add → Microsoft Graph → Delegated**: `Mail.Read`, `User.Read`. Grant admin consent if required by your tenant.
+3. Copy the **Application (client) ID** into `.env` as `OUTLOOK_CLIENT_ID`.
+4. Set `EMAIL_PROVIDER=outlook` or `both`.
+5. On first use, the **device code flow** prints a code and link; complete sign-in in the browser. Tokens are cached at `OUTLOOK_TOKEN_CACHE_PATH`.
+
+### Email summarization CLI
+
+After OAuth is complete and Ollama is running with a **tool-capable** model:
+
+```bash
+python -m agent.main --emails
+```
+
+This fetches recent mail (`EMAIL_PROVIDER`, `EMAIL_SUMMARIZATION_COUNT`), updates **important sender** weights, and prints a Markdown summary (tasks, deadlines, notable senders). Same tools are available in the interactive agent when `EMAIL_PROVIDER` is not `none`.
 
 ## Optional MCP (HTTP)
 
@@ -78,10 +115,10 @@ pip install -e ".[hosting]" --pre
 
 ### Ollama (local LLM)
 
-1. Install [Ollama](https://ollama.com/) and pull the model matching `OLLAMA_MODEL` (default `llama3`):
+1. Install [Ollama](https://ollama.com/) and pull the model matching `OLLAMA_MODEL` (default `llama3.1`; must support tools):
 
 ```bash
-ollama pull llama3
+ollama pull llama3.1
 ```
 
 2. Keep the API server running while you use the Functions host:
@@ -96,7 +133,7 @@ ollama serve
 
 1. Install [Azure Functions Core Tools](https://learn.microsoft.com/en-us/azure/azure-functions/functions-run-local) and (for local storage) [Azurite](https://learn.microsoft.com/en-us/azure/storage/common/storage-use-azurite), or point `AzureWebJobsStorage` at a real Azure Storage connection string.
 2. Copy `src/host/local.settings.sample.json` to `src/host/local.settings.json` if needed, and set:
-   - `OLLAMA_MODEL` — e.g. `llama3` (must be pulled in Ollama).
+   - `OLLAMA_MODEL` — e.g. `llama3.1` (must be pulled in Ollama; use a tool-capable model).
    - `OLLAMA_HOST` — default `http://localhost:11434`; change if Ollama runs elsewhere.
    - `PYTHONPATH` — keep `..` so the worker can import the `agent` package from `src`.
 

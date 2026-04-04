@@ -36,14 +36,17 @@ from agent.memory.user_memory_provider import UserMemoryProvider
 from agent.mcp_client import AgentWithMCP, MCPClient, format_tool_names
 from agent.session_manager import SessionManager
 from agent.workflows.runner import run_workflow_and_print
+from agent.workflows.email_summarization_workflow import run_email_summarization_workflow
 from agent.tools import load_function_tools
+from agent.tools.email import load_email_tools
 from agent.tools.registry import list_tool_labels
 from agent.tools.system_status import get_system_status
 from agent.tools.weather_tool import get_weather
+from agent.llm_client import build_chat_client
+from agent.memory.important_sender_memory import ImportantSenderMemory
 
 # Microsoft Agent Framework
 from agent_framework import Agent, MCPStreamableHTTPTool
-from agent_framework.ollama import OllamaChatClient
 
 AGENT_DISPLAY_NAME = "StarterAgent (Microsoft Agent Framework)"
 
@@ -58,20 +61,11 @@ def _configure_logging(level_name: str) -> None:
     )
 
 
-def _build_chat_client(settings: Settings) -> OllamaChatClient:
-    """Create the Ollama-backed chat client used by :class:`agent_framework.Agent`."""
-
-    return OllamaChatClient(
-        host=settings.ollama_host,
-        model_id=settings.ollama_model,
-    )
-
-
-def _agent_instructions() -> str:
+def _agent_instructions(settings: Settings) -> str:
     """System instructions; keep tool names aligned with :mod:`agent.tools`."""
 
-    return (
-        "You are a helpful assistant. Use tools when they improve accuracy. "
+    base = (
+        "You are a helpful personal automation assistant. Use tools when they improve accuracy. "
         "You have: get_utc_time (current UTC time), dummy_search (placeholder search), "
         "get_system_info (OS/Python/CWD), get_system_status (OS, Python version, uptime), "
         "get_weather (simulated weather by location), read_agent_file / write_agent_file "
@@ -79,6 +73,12 @@ def _agent_instructions() -> str:
         "If MCP_SERVER_URL is set, remote MCP tools may also appear in your tool list; "
         "use them when appropriate."
     )
+    if settings.email_provider != "none":
+        base += (
+            " Email: you may have get_recent_gmail_emails and/or get_recent_outlook_emails "
+            "(JSON lists with sender, subject, snippet, timestamp) depending on EMAIL_PROVIDER."
+        )
+    return base
 
 
 async def _run_turn(
@@ -149,8 +149,13 @@ async def _async_main(settings: Settings, hooks: EventHooks) -> None:
 
     settings.agent_files_root.mkdir(parents=True, exist_ok=True)
 
-    client = _build_chat_client(settings)
-    function_tools = [*load_function_tools(settings), get_weather, get_system_status]
+    client = build_chat_client(settings)
+    function_tools = [
+        *load_function_tools(settings),
+        *load_email_tools(settings),
+        get_weather,
+        get_system_status,
+    ]
     middleware = list(get_agent_middleware(settings))
 
     async with AsyncExitStack() as stack:
@@ -223,12 +228,20 @@ async def _async_main(settings: Settings, hooks: EventHooks) -> None:
         memory_store = create_memory_store()
         user_memory_provider = UserMemoryProvider()
         audit_store = AuditHistoryProvider()
-        context_providers = [memory_store, user_memory_provider, audit_store]
+        important_sender = ImportantSenderMemory(
+            settings.agent_files_root / "important_senders.json",
+        )
+        context_providers = [
+            memory_store,
+            user_memory_provider,
+            important_sender,
+            audit_store,
+        ]
 
         agent = Agent(
             client,
             name="StarterAgent",
-            instructions=_agent_instructions(),
+            instructions=_agent_instructions(settings),
             tools=all_tools,
             middleware=middleware,
             context_providers=context_providers,
@@ -244,6 +257,13 @@ async def _async_main(settings: Settings, hooks: EventHooks) -> None:
         await _run_session(wrapped, settings, hooks)
 
 
+async def _run_emails_workflow(settings: Settings) -> None:
+    """Fetch mail and print an LLM summary (see :mod:`agent.workflows.email_summarization_workflow`)."""
+
+    text = await run_email_summarization_workflow(settings)
+    print(text)
+
+
 def main() -> None:
     """CLI entry: ``ms-agent`` script or ``python -m agent.main``."""
 
@@ -252,6 +272,11 @@ def main() -> None:
         "--check",
         action="store_true",
         help="Load .env and configuration only, then exit successfully.",
+    )
+    parser.add_argument(
+        "--emails",
+        action="store_true",
+        help="Run email fetch + summarization (requires EMAIL_PROVIDER and OAuth; see README).",
     )
     parser.add_argument(
         "--workflow",
@@ -274,6 +299,15 @@ def main() -> None:
 
     if args.check:
         print("Configuration OK:", describe_config_status(settings))
+        return
+
+    if args.emails:
+        try:
+            asyncio.run(_run_emails_workflow(settings))
+        except Exception as exc:
+            log_exception(log, exc, phase="email_summarization", mode="cli")
+            print("Email workflow error; see logs.")
+            sys.exit(1)
         return
 
     if args.workflow_input is not None:

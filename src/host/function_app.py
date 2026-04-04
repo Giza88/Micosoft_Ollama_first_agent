@@ -18,18 +18,20 @@ from typing import TypeVar
 
 from dotenv import load_dotenv
 
-from agent.config import load_settings
+from agent.config import Settings, load_settings
 from agent.handlers import get_agent_middleware
 from agent.handlers.event_handler import log_structured
 from agent.memory.history import AuditHistoryProvider, create_memory_store
 from agent.memory.user_memory_provider import UserMemoryProvider
 from agent.tools import load_function_tools
+from agent.tools.email import load_email_tools
 from agent.tools.system_status import get_system_status
 from agent.tools.weather_tool import get_weather
+from agent.llm_client import build_chat_client
+from agent.memory.important_sender_memory import ImportantSenderMemory
 
 from agent_framework import Agent
 from agent_framework.azure import AgentFunctionApp
-from agent_framework.ollama import OllamaChatClient
 
 load_dotenv()
 
@@ -41,14 +43,18 @@ HOST_AGENT_NAME = os.environ.get("HOST_AGENT_NAME", "StarterAgent")
 TAgent = TypeVar("TAgent")
 
 
-def _agent_instructions() -> str:
-    return (
-        "You are a helpful assistant running on Azure Functions (durable host). "
+def _agent_instructions(settings: Settings) -> str:
+    base = (
+        "You are a helpful personal automation assistant running on Azure Functions (durable host). "
         "Use tools when they improve answers. "
         "You have: get_utc_time, dummy_search, get_system_info, get_system_status, "
-        "get_weather, read_agent_file / write_agent_file (workspace files), "
-        "plus any MCP tools if configured."
+        "get_weather, read_agent_file / write_agent_file (workspace files)."
     )
+    if settings.email_provider != "none":
+        base += (
+            " Email tools may include get_recent_gmail_emails / get_recent_outlook_emails (see EMAIL_PROVIDER)."
+        )
+    return base
 
 
 def _create_agent() -> Agent:
@@ -64,21 +70,31 @@ def _create_agent() -> Agent:
         settings = load_settings()
         settings.agent_files_root.mkdir(parents=True, exist_ok=True)
 
-        client = OllamaChatClient(
-            host=settings.ollama_host,
-            model_id=settings.ollama_model,
-        )
-        function_tools = [*load_function_tools(settings), get_weather, get_system_status]
+        client = build_chat_client(settings)
+        function_tools = [
+            *load_function_tools(settings),
+            *load_email_tools(settings),
+            get_weather,
+            get_system_status,
+        ]
         memory_store = create_memory_store()
         user_memory_provider = UserMemoryProvider()
+        important_sender = ImportantSenderMemory(
+            settings.agent_files_root / "important_senders.json",
+        )
         audit_store = AuditHistoryProvider()
-        context_providers = [memory_store, user_memory_provider, audit_store]
+        context_providers = [
+            memory_store,
+            user_memory_provider,
+            important_sender,
+            audit_store,
+        ]
         middleware = list(get_agent_middleware(settings))
 
         agent = Agent(
             client,
             name=HOST_AGENT_NAME,
-            instructions=_agent_instructions(),
+            instructions=_agent_instructions(settings),
             tools=function_tools,
             middleware=middleware,
             context_providers=context_providers,

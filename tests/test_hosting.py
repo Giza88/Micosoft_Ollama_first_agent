@@ -53,7 +53,7 @@ def test_azure_functions_host_ollama_smoke_e2e() -> None:
         pytest.skip("Azure Functions Core Tools (func) not on PATH.")
 
     ollama_host = os.environ.get("OLLAMA_HOST", "http://localhost:11434").strip()
-    ollama_model = os.environ.get("OLLAMA_MODEL", "llama3").strip()
+    ollama_model = os.environ.get("OLLAMA_MODEL", "llama3.1").strip()
     if not ollama_server_reachable(ollama_host):
         pytest.skip(f"Ollama not reachable at {ollama_host}")
     if not ollama_model_available(ollama_host, ollama_model):
